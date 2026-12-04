@@ -1,0 +1,86 @@
+# 移植排错对照表
+
+按报错原文搜索本文件定位。
+
+## 排错时的仓库使用原则
+
+主源码是 `zFitness/nx2androidX`（版本高、更新频繁），`nx2android-mtk` 只是补 Mali 短板的参考库。遇到 Mali 专属图形问题（黑屏/2 FPS、网格拉伸伪影、shader 编译失败）时：先用主源码更新到最新尝试；仍不行再读 `<MTK_REPO>/docs/MALI.md` 与其修复代码（BC 纹理解码、gralloc 多 fd、dc civac），把思路应用到主线，或临时切 mtk 验证问题是否出在 Mali 兼容层。**不要因为设备是 Mali 就直接换成 mtk**——它 profile 少、版本旧，主线在天玑 9400 上已实测可跑。
+
+## 移植阶段（porter port）
+
+### `AllocateAddressRegion +... refused (0x1803)` / `no free range that large left in the alias region`
+
+默认 4 GB 别名地址空间不够。加 `--alias-headroom 16` 重跑，仍不够改 `--alias-headroom 24`（本机 Drova 用 24 解决）。重跑若触发批量删除保护，用 `-o` 输出新目录。
+
+### `no game profile for <titleID>` / `this game is not supported yet`
+
+游戏无 profile。加 `--experimental`，工具会勘察游戏文件猜测临时 profile。日志会打印 `[RED] provisional game profile: values guessed ...`，属正常提示，不代表失败。实验性 profile 可能能进标题画面但深层内容（战斗/存档/过场）有问题，需逐项验证。
+
+### `shader split` 失败：`the RomFS has Unreal paks, but there are no decoded shader code archives ... ue_shaders`
+
+Unreal 引擎游戏的 shader 在 Oodle 压缩归档里，只有游戏自身的解码器能打开。**这正体现了主源码与参考库的架构差异**：
+
+- `nx2android-mtk` 是**纯 PC 工具**（`gui/` + `porter/`，无设备端代码），移植/着色器生成全在 PC 跑，解不开 Oodle shader 就卡在这一步——本机《八方旅人2》在 mtk 上就栽在这里。
+- 主源码 `nx2androidX` 支持**设备端移植**：设备本身就是能跑游戏自身 arm64 代码的 ARM64 机器，移植时直接在设备上解码 Oodle shader，无需别的条件。按 README 的 Route one（手机上 Port）走，或用 PC 端 `porter` 时保持 adb 连接设备让它在设备上解码。
+
+结论：遇到 Unreal paks / Oodle shader 问题，**回到主源码的设备端移植路线**，不要试图在 mtk（纯 PC）里解决。
+
+### `no heap check: it boots the game in the Mac host`
+
+实验性 profile 的常态提示：没做堆校验，保留猜测的堆 key。不是错误。
+
+### `[vk] [RED] vertex streams stepping per N instances: VK_KHR_vertex_attribute_divisor ...`
+
+Mali/部分 GPU 上 vertex divisor 的兼容性提示。Drova 实测有此行但渲染、帧率正常，可忽略；只有画面明显错乱时才深究。
+
+### 覆盖旧数据包触发 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`
+
+porter 要删旧数据包里几千个文件，被批量删除保护拦住。用 `-o <新目录>` 输出，不去覆盖。
+
+### 跨盘硬链接失败 `Invalid cross-device link`
+
+`.gamedump` 在 F:，下载目录在 E:，无法硬链接。直接 `cp` 复制（F: 空间充足时）。
+
+## 安装阶段（porter install / adb）
+
+### `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`
+
+MIUI/HyperOS 拦截 adb install，弹窗一闪而过，无人点确认。用 pm install 绕过：
+
+```bash
+ADB="<ADB>"
+"$ADB" push "<apk>" "//data/local/tmp/<App>.apk"
+"$ADB" shell pm install -r //data/local/tmp/<App>.apk
+```
+
+Git Bash 里设备路径必须写成 `//data/local/tmp/...`（单斜杠会被当成 Windows 本地路径）。之后仍用 `porter install` 推数据包，它检测到 APK 已装会跳过安装。
+
+### `no device` / `List of devices attached` 为空
+
+确认 USB 调试已开、数据线能传数据。先 `adb devices -l`；MIUI 需在开发者选项里开「USB 调试（安全设置）」才允许 adb 安装。porter 的 `devices` 子命令有时读不到，直接用 adb 判断更可靠。
+
+### 签名冲突 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` / 换签名
+
+同一包名用不同签名装过：`porter install --replace-signer`（会删旧存档，先告知用户），或手动 `adb uninstall <包名>` 再装（同样丢存档）。存档可用 `porter saves export <游戏>` 先备份。
+
+## 运行阶段（看 log.txt）
+
+### `AllocateAddressRegion refused (0x1803)` 出现在游戏 log.txt
+
+同移植阶段，说明打包时没加 `--alias-headroom`，重新 port 并加大。
+
+### 游戏进程启动后立刻消失
+
+看 log.txt 末尾与 logcat：`adb logcat -d -t 300 | grep -iE "fatal|crash|signal|abort"`。实验性 profile 猜测错误常导致此类崩溃，可尝试删除 `.gamedump/<App>/<titleID>_build/profile/<titleID>` 让工具重新勘察，或换工具分支。
+
+### 中/韩文显示 `???`
+
+PC 工具加 `--shared-font <单个 .ttf>`（不要 .ttc，静态字体比可变字体稳；可变字体曾导致《超级马力欧 奥德赛》启动崩溃）。
+
+### 游戏要读系统字体却崩溃（如《路易吉洋馆3》）
+
+加 `--firmware <固件目录>` 指向主机系统内容文件（NAND SYSTEM Contents/registered 里的 .nca）。
+
+### 卸载 app 会丢存档
+
+这是工具设计：存档存在 app 私有目录。卸载前用 `porter saves export <游戏>` 导出。

@@ -40,7 +40,10 @@ agent_created: true
 ```bash
 cd "<skill目录>/scripts" && python update_tools.py            # 检查本地 vs 上游，是否落后
 python update_tools.py --pull                                 # 快进更新到上游最新
+python check_compat.py                                        # 更新后自检：文档假设 vs 仓库实际
 ```
+
+`check_compat.py` 会在仓库更新后核对分支、版本常量、目录结构、关键函数有无、CLI 子命令、profile 数量。报 CHANGED 的项就是文档需要改的地方（详见下方的"仓库更新的影响与自检"）。
 
 首次换环境、本地目录不存在时，从 GitHub clone：
 
@@ -56,6 +59,23 @@ porter CLI：在仓库根目录执行 `python -m porter <子命令>`（`doctor /
 **⚠️ 新电脑不要假设组件齐全**：先读 `references/setup.md` 逐项确认。必需组件——Python 3.11+ 及其模块（`pip install -r requirements.txt`，CLI 可跳过 PySide6）、Git、Android NDK **r27c (27.2.12479018)**、**.NET SDK 10**、platform-tools (adb)、用户自己的 `prod.keys`、20 GB 空闲磁盘、开启 USB 调试的设备。缺 NDK/.NET/adb 用 **`python -m porter tools --download`**（不是裸 `tools`，那个只检查不下载）。它内部先检测、只下缺失项，重复跑安全；**不要用 `--only`**，那会跳过检测、无条件重下指定项（仅重装时用）。配置在 `%APPDATA%/nx2android/config.json`（Mac/Linux 见 setup.md）；**换电脑必须把旧机器的 `signing-key.json` 拷过来**，否则覆盖安装会丢存档。自检命令 `python -m porter doctor` 全绿再往下走。
 
 > 用户若走**设备端移植路线**（主源码推荐，手机 APK 内嵌全部工具链），以上 PC 组件基本都不需要——只需安卓设备 + 用户自己的 prod.keys + 游戏文件，详见 `references/setup.md` 路线 A。不要让用户白装工具链。
+
+## 仓库更新的影响与自检
+
+两个工具仓库会持续更新，skill 里引用的东西有的会过时：
+
+| 引用类型 | 更新后风险 | 应对 |
+|---|---|---|
+| 源码行号 | **高**——一改代码就飘移 | 文档已全部改成**函数名定位**（`grep -n "def <函数名>"`），不写行号 |
+| "某函数有/没有"（如 mtk 无 `device_ue`） | 中——上游可能补上 | 跑 `check_compat.py` 会报 CHANGED |
+| 版本常量（NDK r27c、.NET 10、Python 3.11+） | 中——上游可能升级 | `check_compat.py` 核对 `toolchain.py`/`requirements.txt` |
+| 目录结构（主线有 `android/`、mtk 无） | 中——架构可能变 | `check_compat.py` 核对目录 |
+| 分支名 / 仓库 URL | 低 | `check_compat.py` 核对分支 |
+| CLI 子命令 / 参数 | 低——核心接口稳定 | `check_compat.py` 核对帮助输出；用前可 `--help` 确认 |
+| profile 数量（约 205 / 70） | 一定会过时，但只是描述 | 增长正常，不必改文档 |
+| 本地未提交改动 | 与更新相伴 | `update_tools.py --pull --force`（stash→pull→pop）处理 |
+
+**规则**：每次 `update_tools.py --pull` 之后**必须**跑 `python scripts/check_compat.py`。CHANGED 的项按提示改对应文档段落，改完在 skill 仓库提交。首次用 `python check_compat.py --refresh` 存基线，之后报"与上次基线对比"能看出 commit 变化。
 
 ## 工作流决策树
 
@@ -167,4 +187,5 @@ sleep 30
 - `references/toolchains.md`：两套工具链差异、config 字段、常用参数全表。
 - `scripts/detect_env.py`：**换电脑第一步**——自动探测仓库/adb/配置/prod.keys/设备，`--check` 给出缺失项与修复命令；`--json` 供脚本引用。
 - `scripts/update_tools.py`：检查/从 GitHub 更新两套工具仓库（`--pull` 快进，`--force` 处理本地改动），仓库位置由探测/环境变量决定，不写死盘符。
+- `scripts/check_compat.py`：**仓库更新后自检**——核对文档假设（分支/版本/目录/函数有无/CLI/profile 数），报 CHANGED 指出要改的文档段落；`--refresh` 存基线。
 - `scripts/verify_game.py`：自动启动游戏、等待、拉取日志并汇总关键指标与截图。

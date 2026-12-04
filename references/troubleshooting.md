@@ -20,8 +20,10 @@
 
 Unreal 引擎游戏的 shader 在 Oodle 压缩归档里，只有**游戏自身的 ARM64 解码器**能打开——x86 PC 跑不了这段代码，所以解码必须在安卓设备上执行。**完整机制、三类游戏差异与源码出处见 `references/shader_decode.md`**。
 
-- 主源码 `nx2androidX` 有 `device_ue()`（`porter/phone_port.py:847`），专为 Unreal 的多轮交互式解码设计；也支持设备端移植（porter 跑在手机上，解码器就地运行，无需 adb）。PC 端则用 adb 把解码器推到设备上跑。
-- `nx2android-mtk` 有 `device_oodle()`（Oodle 归档能解），但**没有 `device_ue()`**——它的 `pipeline.py:403` 把 `ue_decode` 列入 blocked，所以 Unreal 系游戏会报"needs a step that boots the game in the Mac host"。《八方旅人2》在 mtk 上失败的日志原文：`the RomFS has Unreal paks, but there are no decoded shader code archives`，属于 UE shader 解码缺失，**不是"Oodle 解不开"**。
+- 主源码 `nx2androidX` 有 `device_ue()`（`porter/phone_port.py`，grep `def device_ue` 定位），专为 Unreal 的多轮交互式解码设计；也支持设备端移植（porter 跑在手机上，解码器就地运行，无需 adb）。PC 端则用 adb 把解码器推到设备上跑。
+- `nx2android-mtk` 有 `device_oodle()`（Oodle 归档能解），但**没有 `device_ue()`**——它的 `pipeline.py` 里 `blocked` 元组包含 `'ue_decode'`，所以 Unreal 系游戏会报"needs a step that boots the game in the Mac host"。《八方旅人2》在 mtk 上失败的日志原文：`the RomFS has Unreal paks, but there are no decoded shader code archives`，属于 UE shader 解码缺失，**不是"Oodle 解不开"**。
+
+> 以上"有/无某函数"的结论会随仓库更新变化。两个仓库更新后跑 `python scripts/check_compat.py`，若某函数状态变了会报 CHANGED，届时需改这段。
 
 结论：遇到 Unreal paks / `no decoded shader code archives` / shader split 失败，**用主线 `nx2androidX` 的设备端移植路线**，或 PC 端保持 adb 连接设备；不要笼统归因于"Oodle"或"Mali"。
 

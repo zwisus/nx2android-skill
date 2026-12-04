@@ -78,7 +78,7 @@ porter CLI：在仓库根目录执行 `python -m porter <子命令>`（`doctor /
 主源码有两条移植路线，按场景选：
 
 - **PC 端 `porter` CLI（下面详述的流程）**：本机已装好工具链，适合已有游戏文件在电脑上、要快速产出 APK + 数据包并 adb 推送的场景；本机 Drova 与八方旅人2 都是这么做的。
-- **设备端移植（主源码推荐路线）**：在手机上安装 `nx2androidX` 的 Release APK，走 onboarding（存储授权 → 环境解压约 700 MB → 导入 prod.keys），在 Builds 页选游戏文件点 "Start a port"，后台完成后从 Library 直接运行。**无需电脑、无需 root**，且能解 Unreal paks 的 Oodle shader（PC 端做不到的）。遇到 PC 端 shader split 失败、或用户希望"就在平板上弄"时走这条。
+- **设备端移植（主源码推荐路线）**：在手机上安装 `nx2androidX` 的 Release APK，走 onboarding（存储授权 → 环境解压约 700 MB → 导入 prod.keys），在 Builds 页选游戏文件点 "Start a port"，后台完成后从 Library 直接运行。**无需电脑、无需 root、无需 adb**，且游戏自带的 ARM64 shader 解码器（Oodle / Unreal / GLSLC）就地运行。遇到 shader split 失败、Unreal paks、或用户希望"就在平板上弄"时走这条。机制与源码出处见 `references/shader_decode.md`。
 
 ### 1. 准备游戏目录
 
@@ -161,6 +161,7 @@ sleep 30
 ## 资源
 
 - `references/setup.md`：**新电脑从零搭建**——两条路线各自的组件清单、Python 模块/NDK r27c/.NET SDK 10/adb/prod.keys/配置/签名密钥/迁移检查表。换环境第一步必读。
+- `references/shader_decode.md`：**为什么有些游戏必须在设备上解码 shader**——三类游戏（Oodle / Unreal / GLSLC）的机制、源码出处（`device_oodle` / `device_ue` / `oodle_where`）、主线与 mtk 的真实差异。
 - `references/troubleshooting.md`：错误 → 修复对照表（0x1803、MIUI 拦截、safe-delete、shader split、缺字体等）。
 - `references/verification.md`：如何读运行日志判断成功，帧率/GPU/丢帧等指标含义，`[RED]` 行如何分类。
 - `references/toolchains.md`：两套工具链差异、config 字段、常用参数全表。

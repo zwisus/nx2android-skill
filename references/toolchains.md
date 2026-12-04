@@ -17,7 +17,7 @@
 | 移植发生位置 | **设备端（主，无需电脑）+ PC 端（兼容）** | **仅 PC 端** |
 | 定位 | 版本高、更新频繁、profile 多（约 205+），GPU 通吃 | Mali/联发科专项适配（约 70 profile），版本旧 |
 | Mali 特殊处理 | 较新版本支持设备端解码 Oodle shader，实测天玑 9400 可跑 | BC 纹理 CPU 解码、gralloc 多 fd 探测、dc civac 缓存刷新等（PC 端编译进 host） |
-| 实测 | 天玑 9400 (Mali-G925) 跑 Drova、八方旅人2 成功 | 天玑 8100 跑《渎神2》30–40 fps；八方旅人2 卡在 shader split（PC 端解不开 Oodle shader） |
+| 实测 | 天玑 9400 (Mali-G925) 跑 Drova、八方旅人2 成功 | 天玑 8100 跑《渎神2》30–40 fps；八方旅人2 卡在 shader split（mtk 无 `device_ue()`，解不开 Unreal shader；详见 `shader_decode.md`） |
 | 何时用 | **一切移植的默认工具，包括 Mali/天玑** | 仅主线在 Mali 上出专属图形问题时，参考其 `docs/MALI.md`/代码，或临时在 PC 上用它验证 |
 
 两者共用同一份全局配置（`<CONFIG>`，由 `detect_env.py` 探测，Windows 在 `%APPDATA%/nx2android/`、Mac 在 `~/Library/Application Support/nx2android/`、Linux 在 `~/.config/nx2android/`），但 profile 目录各自独立，产物不通用。

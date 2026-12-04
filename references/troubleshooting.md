@@ -18,12 +18,12 @@
 
 ### `shader split` 失败：`the RomFS has Unreal paks, but there are no decoded shader code archives ... ue_shaders`
 
-Unreal 引擎游戏的 shader 在 Oodle 压缩归档里，只有游戏自身的解码器能打开。**这正体现了主源码与参考库的架构差异**：
+Unreal 引擎游戏的 shader 在 Oodle 压缩归档里，只有**游戏自身的 ARM64 解码器**能打开——x86 PC 跑不了这段代码，所以解码必须在安卓设备上执行。**完整机制、三类游戏差异与源码出处见 `references/shader_decode.md`**。
 
-- `nx2android-mtk` 是**纯 PC 工具**（`gui/` + `porter/`，无设备端代码），移植/着色器生成全在 PC 跑，解不开 Oodle shader 就卡在这一步——本机《八方旅人2》在 mtk 上就栽在这里。
-- 主源码 `nx2androidX` 支持**设备端移植**：设备本身就是能跑游戏自身 arm64 代码的 ARM64 机器，移植时直接在设备上解码 Oodle shader，无需别的条件。按 README 的 Route one（手机上 Port）走，或用 PC 端 `porter` 时保持 adb 连接设备让它在设备上解码。
+- 主源码 `nx2androidX` 有 `device_ue()`（`porter/phone_port.py:847`），专为 Unreal 的多轮交互式解码设计；也支持设备端移植（porter 跑在手机上，解码器就地运行，无需 adb）。PC 端则用 adb 把解码器推到设备上跑。
+- `nx2android-mtk` 有 `device_oodle()`（Oodle 归档能解），但**没有 `device_ue()`**——它的 `pipeline.py:403` 把 `ue_decode` 列入 blocked，所以 Unreal 系游戏会报"needs a step that boots the game in the Mac host"。《八方旅人2》在 mtk 上失败的日志原文：`the RomFS has Unreal paks, but there are no decoded shader code archives`，属于 UE shader 解码缺失，**不是"Oodle 解不开"**。
 
-结论：遇到 Unreal paks / Oodle shader 问题，**回到主源码的设备端移植路线**，不要试图在 mtk（纯 PC）里解决。
+结论：遇到 Unreal paks / `no decoded shader code archives` / shader split 失败，**用主线 `nx2androidX` 的设备端移植路线**，或 PC 端保持 adb 连接设备；不要笼统归因于"Oodle"或"Mali"。
 
 ### `no heap check: it boots the game in the Mac host`
 
